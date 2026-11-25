@@ -5,6 +5,7 @@ import android.app.Application
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.thesstransit.ui.data.StopRouteIndex
 import io.gitlab.mitsiosm.oseth.Oseth
 import io.gitlab.mitsiosm.oseth.data.Route
 import io.gitlab.mitsiosm.oseth.data.RouteId
@@ -36,6 +37,8 @@ class StopDetailsViewModel(
 
     private val api = Oseth(context)
 
+    private val stopRouteIndex = StopRouteIndex.get(context)
+
     val isLoading = mutableStateOf(false)
 
     val routes = MutableStateFlow<List<Route>>(emptyList())
@@ -46,12 +49,7 @@ class StopDetailsViewModel(
             isLoading.value = true
 
             try {
-                val allRoutes = api.getRoutes()
-
-                val matchingRoutes = allRoutes.map { route ->
-                    val stops = api.getStopsFromRoute(route.id)
-                    if (stops.any { it.id == stop.id }) route else null
-                }.filterNotNull()
+                val matchingRoutes = stopRouteIndex.routesAt(stop.id)
 
                 routes.value = matchingRoutes
                 loadArrivals(

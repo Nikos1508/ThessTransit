@@ -2,6 +2,7 @@ package com.example.thesstransit.ui.network
 
 import android.content.Context
 import android.util.Log
+import com.example.thesstransit.ui.data.StopRouteIndex
 import io.gitlab.mitsiosm.oseth.Oseth
 import io.gitlab.mitsiosm.oseth.data.Route
 import io.gitlab.mitsiosm.oseth.data.Stop
@@ -21,6 +22,7 @@ import kotlin.time.ExperimentalTime
 class JourneyRepository(
     context: Context
 ) {
+    private val appContext = context.applicationContext
     private val oseth = Oseth(context)
 
     companion object {
@@ -103,6 +105,8 @@ class JourneyRepository(
         if (servicesToday.isEmpty()) {
             Log.w(TAG, "No active service for $today in local DB. Forcing resync...")
             val synced = oseth.sync(ignoreHash = true)
+            // Τα δεδομένα άλλαξαν, άρα το ευρετήριο στάσεων->γραμμών είναι παλιό
+            StopRouteIndex.get(appContext).invalidate()
             Log.d(TAG, "Forced sync finished, success=$synced")
 
             val servicesAfter = oseth.getServicesForDate(today)
