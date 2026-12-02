@@ -116,6 +116,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import org.osmdroid.config.Configuration
+import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.tileprovider.tilesource.XYTileSource
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
@@ -699,6 +700,9 @@ private fun RouteMapTab(
                 .clip(RoundedCornerShape(20.dp)),
             factory = {
 
+                Configuration.getInstance().userAgentValue =
+                    "${context.packageName}/1.0 (ThessTransit)"
+
                 Configuration.getInstance().load(
                     context,
                     context.getSharedPreferences(
@@ -707,28 +711,22 @@ private fun RouteMapTab(
                     )
                 )
 
-                Configuration.getInstance().userAgentValue =
-                    "${context.packageName}/1.0"
-
-                Configuration.getInstance().tileDownloadThreads = 2
-                Configuration.getInstance().tileFileSystemThreads = 2
-
-                val tileSource = XYTileSource(
-                    "CartoLight",
-                    0,
-                    20,
-                    256,
-                    ".png",
-                    arrayOf(
-                        "https://a.basemaps.cartocdn.com/light_all/",
-                        "https://b.basemaps.cartocdn.com/light_all/",
-                        "https://c.basemaps.cartocdn.com/light_all/"
-                    )
-                )
+                Configuration.getInstance().tileDownloadThreads = 4
+                Configuration.getInstance().tileFileSystemThreads = 4
 
                 MapView(context).apply {
 
-                    setTileSource(tileSource)
+                    setTileSource(
+                        XYTileSource(
+                            "OSMFrance",
+                            0, 19, 256, ".png",
+                            arrayOf(
+                                "https://a.tile.openstreetmap.fr/osmfr/",
+                                "https://b.tile.openstreetmap.fr/osmfr/",
+                                "https://c.tile.openstreetmap.fr/osmfr/"
+                            )
+                        )
+                    )
 
                     setMultiTouchControls(true)
 
@@ -753,7 +751,6 @@ private fun RouteMapTab(
                             LayoutParams.MATCH_PARENT,
                             LayoutParams.MATCH_PARENT
                         )
-
 
                     mapView.value = this
                     mapReady.value = true

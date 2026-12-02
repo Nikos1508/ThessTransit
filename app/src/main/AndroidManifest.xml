@@ -10,7 +10,7 @@
 
     <meta-data
         android:name="org.osmdroid.config.userAgentValue"
-        android:value="${applicationId}" />
+        android:value="ThessTransitApp/1.0 (contact@thesstransit.app)" />
 
 
     <application

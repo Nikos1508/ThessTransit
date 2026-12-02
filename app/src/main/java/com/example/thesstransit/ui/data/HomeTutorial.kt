@@ -22,16 +22,17 @@ import androidx.compose.material.icons.outlined.Work
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.unit.toSize
 import com.example.thesstransit.R
 
 enum class TutorialStep {
-
     LOGIN,
     SEARCH,
     HOME,
@@ -249,6 +250,7 @@ val TutorialPages = listOf(
 
 class TutorialState {
     var currentStep by mutableIntStateOf(0)
+    var ready by mutableStateOf(false)          // ΝΕΟ
     val targets = mutableStateMapOf<TutorialTarget, TutorialAnchorInfo>()
 
     fun register(
@@ -256,6 +258,7 @@ class TutorialState {
         rect: Rect,
         itemIndex: Int
     ) {
+        if (targets[target]?.rect == rect) return //Gia na mhn exoyme nees enhmervseis
         targets[target] = TutorialAnchorInfo(rect, itemIndex)
     }
 
@@ -273,6 +276,8 @@ fun Modifier.tutorialTarget(
     tutorialState: TutorialState,
     itemIndex: Int
 ): Modifier = onGloballyPositioned {
-    val rect = it.boundsInRoot()
-    tutorialState.register(target, rect, itemIndex)
+    if (it.isAttached) {
+        val rect = Rect(it.positionInRoot(), it.size.toSize())
+        tutorialState.register(target, rect, itemIndex)
+    }
 }

@@ -118,7 +118,7 @@
     <!-- SETTINGS SCREEN -->
     <string name="title_settings">Ρυθμίσεις</string>
     <string name="settings_about_dialog_text">
-        Δημιουργήθηκε για μία εύκολη\nμετακίνηση στη Θεσσαλονίκη.\n\nVersion 0.9.1
+        Δημιουργήθηκε για μία εύκολη\nμετακίνηση στη Θεσσαλονίκη.\n\nVersion 0.15.1
     </string>
     <string name="ok">OK</string>
     <string name="section_general">Γενικά</string>
@@ -127,7 +127,7 @@
     <string name="settings_contact_title">Στοιχεία επικοινωνίας</string>
     <string name="settings_contact_subtitle">Επικοινωνήστε μαζί μας</string>
     <string name="settings_about_title">Σχετικά</string>
-    <string name="settings_about_subtitle">Έκδοση 0.11.6</string>
+    <string name="settings_about_subtitle">Έκδοση 0.15.1</string>
     <string name="settings_header_subtitle">Προσωποποίησε την εμπειρία σου στο ThessTransit</string>
     <string name="theme_title">Θέμα εφαρμογής</string>
     <string name="theme_subtitle">Διάλεξε εμφάνιση</string>
@@ -249,9 +249,10 @@
     </string>
 
     <!-- TUTORIAL SCREEN -->
-
-    <!-- TUTORIAL SCREEN -->
     <string name="tutorial_title_login">Σύνδεση</string>
+    <string name="tutorial_title_skip">Παράβλεψη</string>
+    <string name="tutorial_title_next">Επόμενο</string>
+    <string name="tutorial_title_end">Τέλος</string>
     <string name="tutorial_desc_login">Συνδεθείτε για συγχρονισμό αγαπημένων, εισιτηρίων και ρυθμίσεων σε όλες τις συσκευές σας.</string>
     <string name="tutorial_title_search">Αναζήτηση παντού</string>
     <string name="tutorial_desc_search">Βρείτε στάσεις, γραμμές, προορισμούς και χρήσιμες πληροφορίες μετακίνησης αμέσως.</string>

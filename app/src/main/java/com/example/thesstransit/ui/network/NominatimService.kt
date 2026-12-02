@@ -71,7 +71,7 @@ interface NominatimService {
         addressDetails: Int = 1,
 
         @Header("User-Agent")
-        userAgent: String = "ThessTransit/1.0 (Android)"
+        userAgent: String = "ThessTransit/1.0 (com.example.thesstransit; contact@thesstransit.app)"
     ): List<NominatimPlace>
 
     @GET("reverse")
@@ -89,7 +89,7 @@ interface NominatimService {
         addressDetails: Int = 1,
 
         @Header("User-Agent")
-        userAgent: String = "ThessTransit/1.0 (Android)"
+        userAgent: String = "ThessTransit/1.0 (com.example.thesstransit; contact@thesstransit.app)"
     ): NominatimReverseResult
 }
 

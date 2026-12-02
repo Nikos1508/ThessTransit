@@ -282,6 +282,9 @@ fun LocationPickerScreen(
                     factory = {
 
 
+                        Configuration.getInstance().userAgentValue =
+                            "${context.packageName}/1.0 (ThessTransit)"
+
                         Configuration.getInstance().load(
                             context,
                             context.getSharedPreferences(
@@ -290,29 +293,22 @@ fun LocationPickerScreen(
                             )
                         )
 
-                        Configuration.getInstance().userAgentValue =
-                            "${context.packageName}/1.0"
-
-                        Configuration.getInstance().tileDownloadThreads = 2
-                        Configuration.getInstance().tileFileSystemThreads = 2
-
+                        Configuration.getInstance().tileDownloadThreads = 4
+                        Configuration.getInstance().tileFileSystemThreads = 4
 
                         MapView(context).apply {
 
-                            val tileSource = XYTileSource(
-                                "CartoLight",
-                                0,
-                                20,
-                                256,
-                                ".png",
-                                arrayOf(
-                                    "https://a.basemaps.cartocdn.com/light_all/",
-                                    "https://b.basemaps.cartocdn.com/light_all/",
-                                    "https://c.basemaps.cartocdn.com/light_all/"
+                            setTileSource(
+                                XYTileSource(
+                                    "OSMFrance",
+                                    0, 19, 256, ".png",
+                                    arrayOf(
+                                        "https://a.tile.openstreetmap.fr/osmfr/",
+                                        "https://b.tile.openstreetmap.fr/osmfr/",
+                                        "https://c.tile.openstreetmap.fr/osmfr/"
+                                    )
                                 )
                             )
-
-                            setTileSource(tileSource)
 
                             setMultiTouchControls(true)
 

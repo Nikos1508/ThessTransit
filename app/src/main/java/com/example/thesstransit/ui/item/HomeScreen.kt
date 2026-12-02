@@ -207,26 +207,15 @@ fun HomeScreen(
 
     val showTutorial = !tutorialCompleted
 
-    LaunchedEffect(
-        tutorialState.currentStep,
-        showTutorial
-    ) {
+    LaunchedEffect(tutorialState.currentStep, showTutorial) {
+        if (!showTutorial) return@LaunchedEffect
 
-        if (!showTutorial)
-            return@LaunchedEffect
-
-        val page = tutorialState.currentPage
-
-        listState.animateScrollToItem(page.listIndex)
-
-        snapshotFlow {
-            listState.isScrollInProgress
-        }.first {
-            !it
-        }
-
+        tutorialState.ready = false
+        listState.animateScrollToItem(tutorialState.currentPage.listIndex)
+        snapshotFlow { listState.isScrollInProgress }.first { !it }
         awaitFrame()
         awaitFrame()
+        tutorialState.ready = true
     }
 
     Box(
@@ -243,6 +232,7 @@ fun HomeScreen(
     ){
         LazyColumn(
             state = listState,
+            userScrollEnabled = !showTutorial,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 16.dp)
         ) {
@@ -259,18 +249,15 @@ fun HomeScreen(
 
                 with(sharedTransitionScope){
                     TutorialAnchor(
+                        modifier = Modifier.padding(horizontal = 12.dp),
                         target = TutorialTarget.SEARCH,
                         tutorialState = tutorialState,
                         itemIndex = 1
                     ) {
                         AnimatedSearchBar(
                             onClick = onSearchClick,
-                            modifier = Modifier
-                                .padding(horizontal = 12.dp)
-                                .sharedElement(
-                                    rememberSharedContentState(
-                                        key = SharedKeys.SEARCH_BAR
-                                    ),
+                            modifier = Modifier.sharedElement(
+                                rememberSharedContentState(key = SharedKeys.SEARCH_BAR),
                                     animatedVisibilityScope = animatedContentScope
                                 ),
                             onFilteredClick = { showFilters = true }
@@ -309,6 +296,7 @@ fun HomeScreen(
             }
             item {
                 TutorialAnchor(
+                    modifier = Modifier.padding(horizontal = 20.dp),
                     target = TutorialTarget.AI,
                     tutorialState = tutorialState,
                     itemIndex = 5
@@ -347,7 +335,7 @@ fun HomeScreen(
         if (showTutorial) {
             TutorialOverlay(
                 tutorialState = tutorialState,
-                listState = listState,
+                // listState = listState,
                 onSkip = {
                     tutorialViewModel.completeTutorial()
                 },
@@ -885,7 +873,7 @@ fun getAiUpdates(): List<AIUpdate> {
 fun AIUpdateSection(){
     val updates = getAiUpdates()
     Column(
-        modifier = Modifier.padding(horizontal = 20.dp),
+        modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         updates.forEach {

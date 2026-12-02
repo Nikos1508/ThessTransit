@@ -66,7 +66,7 @@ class LocationSearchViewModel : ViewModel() {
 
         job = viewModelScope.launch {
 
-            delay(500.milliseconds)
+            delay(800.milliseconds)
 
             try {
 

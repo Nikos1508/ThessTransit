@@ -37,7 +37,7 @@ class TransitSearchViewModel : ViewModel() {
         }
 
         searchJob = viewModelScope.launch {
-            delay(400.milliseconds)
+            delay(800.milliseconds)
 
             try {
                 Log.d(TAG, "Calling Nominatim...")
