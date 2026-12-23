@@ -65,6 +65,8 @@ class RouteDetailsViewModel(
 
     val tripHeadsigns = mutableStateMapOf<TripId, String>()
 
+    val tripShapes = mutableStateMapOf<TripId, ShapeId>()
+
     var currentHeadsign by mutableStateOf<String?>(null)
 
     var route = mutableStateOf<Route?>(null)
@@ -109,16 +111,16 @@ class RouteDetailsViewModel(
             }
         }
 
+    @OptIn(ExperimentalTime::class)
     fun loadRoute(route: Route) {
-
         if (selectedRouteId.value == route.id)
             return
 
         selectedRouteId.value = route.id
-
         this.route.value = route
+        selectedDate = Clock.System.todayIn(TimeZone.currentSystemDefault())
 
-        loadShape(route.id)
+        loadShape(route.id, selectedDate)
     }
 
     private fun startVehicleTracking(
@@ -138,50 +140,56 @@ class RouteDetailsViewModel(
         val tracker = tracker ?: return
 
         trackingJob = viewModelScope.launch {
-            var lastUpdate = 0L
+            try {
+                var lastUpdate = 0L
 
-            for (coordinates in tracker.channel) {
+                for (coordinates in tracker.channel) {
 
-                val now = System.currentTimeMillis()
+                    val now = System.currentTimeMillis()
 
-                if (now - lastUpdate < 5000)
-                    continue
+                    if (now - lastUpdate < 5000)
+                        continue
 
-                lastUpdate = now
+                    lastUpdate = now
 
-                vehicles.clear()
+                    vehicles.clear()
 
-                vehicles.addAll(
-                    coordinates.mapIndexed { index, coordinate ->
-                        Vehicle(
-                            id = VehicleId(index.toString()),
-                            latitude = coordinate.latitude,
-                            longitude = coordinate.longitude,
-                            bearing = 0.0
+                    vehicles.addAll(
+                        coordinates.mapIndexed { index, coordinate ->
+                            Vehicle(
+                                id = VehicleId(index.toString()),
+                                latitude = coordinate.latitude,
+                                longitude = coordinate.longitude,
+                                bearing = 0.0
+                            )
+                        }
+                    )
+
+                    vehicles.forEachIndexed { index, vehicle ->
+                        Log.d(
+                            TAG,
+                            "Vehicle[$index] (${vehicle.latitude}, ${vehicle.longitude})"
                         )
                     }
-                )
 
-                vehicles.forEachIndexed { index, vehicle ->
+                    updateVehiclePositions()
+
                     Log.d(
                         TAG,
-                        "Vehicle[$index] (${vehicle.latitude}, ${vehicle.longitude})"
+                        "Tracker vehicles =  ${vehicles.size}"
                     )
+
+                    vehicles.forEachIndexed { index, vehicle ->
+                        Log.d(
+                            TAG,
+                            "Vehicle[$index] ${vehicle.latitude}, ${vehicle.longitude}"
+                        )
+                    }
                 }
-
-                updateVehiclePositions()
-
-                Log.d(
-                    TAG,
-                    "Tracker vehicles =  ${vehicles.size}"
-                )
-
-                vehicles.forEachIndexed { index, vehicle ->
-                    Log.d(
-                        TAG,
-                        "Vehicle[$index] ${vehicle.latitude}, ${vehicle.longitude}"
-                    )
-                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Log.e(TAG, "Vehicle tracker error: ${e.message}", e)
             }
         }
     }
@@ -325,6 +333,47 @@ class RouteDetailsViewModel(
 
     }
 
+    private fun filterAndOrderStopsForShape(
+        allStops: List<Stop>,
+        polyline: List<Coordinates>
+    ): List<Stop> {
+        if (polyline.isEmpty() || allStops.isEmpty()) return allStops
+
+        data class ProjectedStop(
+            val stop: Stop,
+            val polylineIndex: Int,
+            val distanceMeters: Double
+        )
+
+        val projected = mutableListOf<ProjectedStop>()
+
+        for (stop in allStops) {
+            var minDistance = Double.MAX_VALUE
+            var bestIndex = -1
+
+            for (i in polyline.indices) {
+                val point = polyline[i]
+                val dist = distance(stop.latitude, stop.longitude, point.latitude, point.longitude)
+                if (dist < minDistance) {
+                    minDistance = dist
+                    bestIndex = i
+                }
+            }
+
+            if (minDistance <= 250.0 && bestIndex != -1) {
+                projected.add(ProjectedStop(stop, bestIndex, minDistance))
+            }
+        }
+
+        val uniqueByStopId = projected
+            .groupBy { it.stop.id }
+            .map { (_, list) -> list.minByOrNull { it.distanceMeters }!! }
+
+        return uniqueByStopId
+            .sortedBy { it.polylineIndex }
+            .map { it.stop }
+    }
+
     private fun stopVehicleTracking() {
         trackingJob?.cancel()
         tracker?.stop()
@@ -343,6 +392,9 @@ class RouteDetailsViewModel(
 
         val api = Oseth(context, language = currentLanguage)
 
+        selectedDate = date
+        selectedRouteId.value = routeId
+
         Log.d(
             TAG,
             "Date = $selectedDate"
@@ -352,9 +404,6 @@ class RouteDetailsViewModel(
             TAG,
             "SelectedShape = ${selectedShapeId.value}"
         )
-
-        selectedDate = date
-        selectedRouteId.value = routeId
 
         loadingJob?.cancel()
 
@@ -368,6 +417,7 @@ class RouteDetailsViewModel(
 
                 stops.clear()
                 tripHeadsigns.clear()
+                tripShapes.clear()
                 vehicles.clear()
                 vehiclePositions.clear()
                 routePolyline.clear()
@@ -379,15 +429,6 @@ class RouteDetailsViewModel(
                     TAG,
                     "Route ${routeId.value} has ${routeTrips.size} directions"
                 )
-
-                routeTrips.forEachIndexed { index, trip ->
-
-                    Log.d(
-                        TAG,
-                        "[$index] shape=${trip.shapeId.value} headsign=${trip.headsign}"
-                    )
-
-                }
 
                 if (routeTrips.isEmpty()) {
                     errorMessage.value = "Δεν υπάρχουν διαθέσιμες κατευθύνσεις"
@@ -410,23 +451,23 @@ class RouteDetailsViewModel(
                     "Selected shape: ${shapeId.value}"
                 )
 
-                Log.d(
-                    TAG,
-                    "Calling apiRouteInfo()..."
-                )
+                // 1. Load Shape Polyline FIRST
+                api.getShape(shapeId)?.let {
+                    routePolyline.addAll(it)
+                    Log.d(TAG, "Polyline loaded (${it.size} points)")
+                } ?: Log.e(TAG, "Polyline is null")
 
-                val routeStops = api.getStopsFromRoute(
-                    routeId
-                )
+                // 2. Fetch raw stops and filter/order them along the Polyline
+                val rawStops = api.getStopsFromRoute(routeId)
+                val shapeStops = filterAndOrderStopsForShape(rawStops, routePolyline)
+                stops.addAll(shapeStops)
 
                 Log.d(TAG, "========== ROUTE INFO ==========")
-                Log.d(TAG, "Stops = ${routeStops.size}")
+                Log.d(TAG, "Raw Stops = ${rawStops.size}, Shape Filtered Stops = ${stops.size}")
                 Log.d(TAG, "Vehicles = ${vehicles.size}")
                 Log.d(TAG, "Route = ${routeId.value}")
                 Log.d(TAG, "Shape = ${shapeId.value}")
                 Log.d(TAG, "================================")
-
-                stops.addAll(routeStops)
 
                 stops.forEachIndexed { index, stop ->
                     Log.d(
@@ -435,85 +476,41 @@ class RouteDetailsViewModel(
                     )
                 }
 
-                Log.d(
-                    TAG,
-                    "Loaded ${stops.size} stops"
-                )
-
                 updateVehiclePositions()
 
+                // 3. Load Departures and populate trip headsigns and shapes
                 Log.d(
                     TAG,
-                    "Loaded ${vehicles.size} vehicles"
-                )
-
-                api.getShape(shapeId)?.let{
-                    routePolyline.addAll(it)
-
-                    Log.d(
-                        TAG,
-                        "Polyline loaded (${it.size} points)"
-                    )
-                } ?: Log.e(
-                    TAG,
-                    "Polyline is null"
-                )
-
-                Log.d(
-                    TAG,
-                    "Calling apiTimetableForToday()..."
-                )
-
-                try{
-
-                    for (departure in departures) {
-                        val tripDetails = api.getTrip(departure.tripId)
-
-                        tripHeadsigns[tripDetails!!.id] = tripDetails.headsign
-                        currentHeadsign = tripDetails.headsign
-
-                        Log.d(
-                            TAG,
-                            "Trip = ${tripDetails.id.value}"
-                        )
-
-                        Log.d(
-                            TAG,
-                            "Headsign = ${tripDetails.headsign}"
-                        )
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.e(
-                        TAG,
-                        "apiTimetableForToday failed ${e.message}"
-                    )
-                }
-
-                Log.d(
-                    TAG,
-                    "loaded ${departures.size} timetable entries"
-                )
-
-                Log.d(
-                    TAG,
-                    "Loading departures..."
+                    "Loading departures for date: $selectedDate..."
                 )
 
                 try {
-                    departures.addAll(
-                        api.getFirstStopTimeFromRoute(
-                            selectedDate,
-                            routeId
-                        )
+                    val fetchedDepartures = api.getFirstStopTimeFromRoute(
+                        selectedDate,
+                        routeId
                     )
+                    departures.addAll(fetchedDepartures)
+
+                    for (departure in fetchedDepartures) {
+                        try {
+                            val tripDetails = api.getTrip(departure.tripId)
+                            if (tripDetails != null) {
+                                tripHeadsigns[tripDetails.id] = tripDetails.headsign
+                                tripShapes[tripDetails.id] = tripDetails.shapeId
+                                currentHeadsign = tripDetails.headsign
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Log.e(TAG, "getTrip failed: ${e.message}")
+                        }
+                    }
                 } catch(e: CancellationException) {
                     throw e
                 } catch(e: Exception) {
                     Log.e(
                         TAG,
-                        "getFirstStopTimeFromStart failed: ${e.message}"
+                        "getFirstStopTimeFromRoute failed: ${e.message}"
                     )
                 }
 
@@ -600,8 +597,16 @@ class RouteRepository(
         routeId: RouteId,
         date: LocalDate
     ): Pair<List<Stop>, List<FirstStopTime>> {
-        val stops = Oseth(context).getStopsFromRoute(routeId)
-        val departures = Oseth(context).getFirstStopTimeFromRoute(date, routeId)
+        val stops = try {
+            Oseth(context).getStopsFromRoute(routeId)
+        } catch (e: Throwable) {
+            emptyList()
+        }
+        val departures = try {
+            Oseth(context).getFirstStopTimeFromRoute(date, routeId)
+        } catch (e: Throwable) {
+            emptyList()
+        }
 
         return Pair(
             stops,

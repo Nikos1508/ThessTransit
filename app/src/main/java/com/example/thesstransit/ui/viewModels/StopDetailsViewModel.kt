@@ -81,33 +81,43 @@ class StopDetailsViewModel(
         val result = mutableListOf<StopArrivalUi>()
 
         routes.forEach { route ->
-            val stopTimes =
-                api.getStopTimesAfterTimeFromRoute(
-                    date = today,
-                    route = route.id,
-                    stop = stop.id,
-                    after = currentTime
-                )
-
-            stopTimes.forEach { stopTime ->
-                val arrivalMinutes = stopTime.time.hour * 60 + stopTime.time.minute
-
-                val diff = arrivalMinutes - currentMinutes
-
-                if (diff in 0..120) {
-                    val trip = api.getTrip(stopTime.trip)
-
-                    result.add(
-                        StopArrivalUi(
-                            routeId = route.id,
-                            routeName = route.shortName,
-                            headsign = trip?.headsign ?: "",
-                            minutes = diff,
-                            isLive = diff <= 2,
-                            departureTime = stopTime.time
-                        )
+            try {
+                val stopTimes =
+                    api.getStopTimesAfterTimeFromRoute(
+                        date = today,
+                        route = route.id,
+                        stop = stop.id,
+                        after = currentTime
                     )
+
+                stopTimes.forEach { stopTime ->
+                    val arrivalMinutes = stopTime.time.hour * 60 + stopTime.time.minute
+
+                    val diff = arrivalMinutes - currentMinutes
+
+                    if (diff in 0..120) {
+                        val trip = try {
+                            api.getTrip(stopTime.trip)
+                        } catch (e: Exception) {
+                            null
+                        }
+
+                        result.add(
+                            StopArrivalUi(
+                                routeId = route.id,
+                                routeName = route.shortName,
+                                headsign = trip?.headsign ?: "",
+                                minutes = diff,
+                                isLive = diff <= 2,
+                                departureTime = stopTime.time
+                            )
+                        )
+                    }
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Ignore route arrival errors
             }
         }
 

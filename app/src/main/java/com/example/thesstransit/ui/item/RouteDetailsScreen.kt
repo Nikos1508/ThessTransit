@@ -8,8 +8,6 @@ import android.graphics.Color
 import android.graphics.drawable.BitmapDrawable
 import android.util.TypedValue
 import android.view.ViewGroup.LayoutParams
-import android.view.animation.Animation
-import android.view.animation.ScaleAnimation
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -40,27 +38,26 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.CenterFocusStrong
-import androidx.compose.material.icons.filled.CenterFocusWeak
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DirectionsBus
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Route
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -69,10 +66,8 @@ import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -94,6 +89,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -116,7 +112,6 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import org.osmdroid.config.Configuration
-import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.tileprovider.tilesource.XYTileSource
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
@@ -128,7 +123,6 @@ import kotlin.time.ExperimentalTime
 
 private fun formatDay(context: Context, day: LocalDate): String {
     return when(day.dayOfWeek) {
-
         DayOfWeek.MONDAY -> context.getString(R.string.day_mon)
         DayOfWeek.TUESDAY -> context.getString(R.string.day_tue)
         DayOfWeek.WEDNESDAY -> context.getString(R.string.day_wed)
@@ -148,15 +142,12 @@ fun RouteDetailsScreen(
     viewModel: RouteDetailsViewModel = viewModel()
 ) {
     val context = LocalContext.current
-    val api = Oseth(context, language = viewModel.currentLanguage)
-
-    var selectedTab by remember {
-        mutableIntStateOf(0)
+    val api = remember(viewModel.currentLanguage) {
+        Oseth(context, language = viewModel.currentLanguage)
     }
 
-    var expanded by remember {
-        mutableStateOf(false)
-    }
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var expanded by remember { mutableStateOf(false) }
 
     val favoritesViewModel: FavoritesViewModel = viewModel()
     val favorites by favoritesViewModel.favorites.collectAsState()
@@ -164,24 +155,37 @@ fun RouteDetailsScreen(
     val languageViewModel: LanguageViewModel = viewModel()
     val language by languageViewModel.language.collectAsState()
 
-    val directionA = remember(route.id) {
-        api.getTripsFromRoute(route.id).map {
-            Pair(it, route.id)
+    val directions = remember(route.id, language) {
+        val tripsA = try {
+            api.getTripsFromRoute(route.id).map { Pair(it, route.id) }
+        } catch (e: Exception) {
+            emptyList()
         }
-    }
 
-    val directionB = remember(route.id) {
-        val newRouteId = RouteId(route.id.value.replace("_1_", "_2_"))
-        api.getTripsFromRoute(newRouteId).map {
-                Pair(it, newRouteId)
+        val tripsB = if (route.id.value.contains("_1_")) {
+            try {
+                val newRouteId = RouteId(route.id.value.replace("_1_", "_2_"))
+                api.getTripsFromRoute(newRouteId).map { Pair(it, newRouteId) }
+            } catch (e: Exception) {
+                emptyList()
             }
-    }
+        } else if (route.id.value.contains("_2_")) {
+            try {
+                val newRouteId = RouteId(route.id.value.replace("_2_", "_1_"))
+                api.getTripsFromRoute(newRouteId).map { Pair(it, newRouteId) }
+            } catch (e: Exception) {
+                emptyList()
+            }
+        } else {
+            emptyList()
+        }
 
-    val directions = directionA.plus(directionB)
+        (tripsA + tripsB).distinctBy { it.first.shapeId }
+    }
 
     val selectedTrip = directions.firstOrNull {
         it.first.shapeId == viewModel.selectedShapeId.value
-    }
+    } ?: directions.firstOrNull()
 
     val currentDirection = selectedTrip?.first?.headsign ?: stringResource(R.string.direction_select_default)
 
@@ -206,171 +210,230 @@ fun RouteDetailsScreen(
             )
     ) {
         Column {
-
             ScreenHeader(
                 title = route.shortName,
-                onBackClick = onBackClick,
-                onProfileClick = {}
+                onBackClick = onBackClick
             )
 
-            RouteInfoCard(
-                route = route,
-                direction = currentDirection,
-                stopCount = viewModel.stops.size
-            )
-
-            Spacer( modifier = Modifier.height(10.dp) )
-
+            // Combined Hero Card for Route Info & Direction Picker
             Card(
                 modifier = Modifier
                     .padding(horizontal = 16.dp, vertical = 4.dp)
                     .fillMaxWidth(),
                 shape = RoundedCornerShape(22.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer
-                )
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                ),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
             ) {
-                ExposedDropdownMenuBox(
-                    expanded = expanded,
-                    onExpandedChange = { expanded = !expanded },
-                    modifier = Modifier
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                        .fillMaxWidth()
-                ) {
+                Column(modifier = Modifier.padding(16.dp)) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.direction_select_default),
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                letterSpacing = 1.sp
-                            )
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.DirectionsBus,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = route.shortName,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                        }
 
-                            Text(
-                                text = currentDirection,
-                                fontSize = 16.sp,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1
+                        if (viewModel.stops.isNotEmpty()) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
+                            ) {
+                                Text(
+                                    text = "${viewModel.stops.size} στάσεις",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                        thickness = 1.dp
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    ExposedDropdownMenuBox(
+                        expanded = expanded,
+                        onExpandedChange = { expanded = !expanded },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.direction_select_default),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    letterSpacing = 0.5.sp
+                                )
+
+                                Spacer(modifier = Modifier.height(2.dp))
+
+                                Text(
+                                    text = currentDirection,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            Icon(
+                                imageVector = Icons.Default.SwapVert,
+                                contentDescription = "Switch direction",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .padding(start = 8.dp)
+                                    .size(24.dp)
                             )
                         }
 
-                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded)
-                    }
-
-
-                    ExposedDropdownMenu(
-                        expanded = expanded,
-                        onDismissRequest = { expanded = false },
-                        modifier = Modifier
-                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                            .clip(RoundedCornerShape(18.dp))
-                    ) {
-                        directions.forEach { direction ->
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        direction.first.headsign,
-                                        modifier = Modifier.padding(vertical = 4.dp)
-                                    )
-                                },
-                                onClick = {
-                                    viewModel.changeDirection(
-                                        direction.first.shapeId,
-                                        routeId = direction.second
-                                    )
-
-                                    expanded = false
-                                }
-                            )
+                        ExposedDropdownMenu(
+                            expanded = expanded,
+                            onDismissRequest = { expanded = false },
+                            modifier = Modifier
+                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                                .clip(RoundedCornerShape(16.dp))
+                        ) {
+                            directions.forEach { direction ->
+                                val isSelected = direction.first.shapeId == viewModel.selectedShapeId.value
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = direction.first.headsign,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.padding(vertical = 4.dp)
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        if (isSelected) {
+                                            Icon(
+                                                Icons.Default.Check,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    },
+                                    onClick = {
+                                        viewModel.changeDirection(
+                                            direction.first.shapeId,
+                                            routeId = direction.second
+                                        )
+                                        expanded = false
+                                    }
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
 
+            // Segmented Control Tabs
             Surface(
                 modifier = Modifier
-                    .padding(horizontal = 16.dp)
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
                     .fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.65f)
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f)
             ) {
-
-                PrimaryTabRow(
-                    selectedTabIndex = selectedTab,
-                    containerColor = androidx.compose.ui.graphics.Color.Transparent,
-                    divider = {},
-                    indicator = {}
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Tab(
-                        selected = selectedTab == 0,
-                        onClick = { selectedTab = 0 },
-                        selectedContentColor = MaterialTheme.colorScheme.primary,
-                        unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        text = {
-                            Text(
-                                stringResource(R.string.tab_stops),
-                                fontWeight =
-                                    if (selectedTab == 0)
-                                        FontWeight.Bold
-                                    else
-                                        FontWeight.Medium
-                            )
-                        }
+                    val tabTitles = listOf(
+                        Pair(stringResource(R.string.tab_stops), Icons.Default.Route),
+                        Pair(stringResource(R.string.tab_schedules), Icons.Default.Schedule),
+                        Pair(stringResource(R.string.tab_map), Icons.Default.Map)
                     )
 
-                    Tab(
-                        selected = selectedTab == 1,
-                        onClick = { selectedTab = 1 },
-                        selectedContentColor = MaterialTheme.colorScheme.primary,
-                        unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        text = {
-                            Text(
-                                stringResource(R.string.tab_schedules),
-                                fontWeight =
-                                    if (selectedTab == 1)
-                                        FontWeight.Bold
-                                    else
-                                        FontWeight.Medium
-                            )
+                    tabTitles.forEachIndexed { index, pair ->
+                        val selected = selectedTab == index
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable { selectedTab = index },
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent,
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(vertical = 10.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = pair.second,
+                                    contentDescription = pair.first,
+                                    tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = pair.first,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
-                    )
-
-                    Tab(
-                        selected = selectedTab == 2,
-                        onClick = { selectedTab = 2 },
-                        selectedContentColor = MaterialTheme.colorScheme.primary,
-                        unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        text = {
-                            Text(
-                                stringResource(R.string.tab_map),
-                                fontWeight =
-                                    if (selectedTab == 2)
-                                        FontWeight.Bold
-                                    else
-                                        FontWeight.Medium
-                            )
-                        }
-                    )
+                    }
                 }
-
             }
+
+            Spacer(Modifier.height(4.dp))
 
             when (selectedTab) {
                 0 -> {
                     if (viewModel.errorMessage.value != null) {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text(viewModel.errorMessage.value!!, textAlign = TextAlign.Center, modifier = Modifier.padding(24.dp))
+                            Text(
+                                viewModel.errorMessage.value!!,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(24.dp)
+                            )
                         }
                     } else {
                         StopsTab(viewModel, onStopClick)
@@ -379,7 +442,11 @@ fun RouteDetailsScreen(
                 1 -> {
                     if (viewModel.errorMessage.value != null) {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text(viewModel.errorMessage.value!!, textAlign = TextAlign.Center, modifier = Modifier.padding(24.dp))
+                            Text(
+                                viewModel.errorMessage.value!!,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(24.dp)
+                            )
                         }
                     } else {
                         TimetableTab(viewModel)
@@ -412,19 +479,18 @@ fun RouteDetailsScreen(
             }
         }
 
+        val isFav = favoritesViewModel.isFavorite(route.id.value, favorites)
+
         FloatingActionButton(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(16.dp),
-
+                .padding(20.dp),
             onClick = {
-                favoritesViewModel.toggleFavorite(
-                    route.id.value
-                )
+                favoritesViewModel.toggleFavorite(route.id.value)
             }
         ) {
             Icon(
-                if (favorites.contains(route.id.value))
+                if (isFav)
                     Icons.Default.Favorite
                 else
                     Icons.Default.FavoriteBorder,
@@ -435,122 +501,78 @@ fun RouteDetailsScreen(
 }
 
 @Composable
-fun RouteInfoCard(
-    route: Route,
-    direction: String,
-    stopCount: Int
-) {
-    Card(
-        modifier = Modifier
-            .padding(horizontal = 16.dp)
-            .fillMaxWidth(),
-        shape = RoundedCornerShape(26.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer
-        )
-    ) {
-        Column(Modifier.padding(20.dp)) {
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer
-                ) {
-                    Text(
-                        text = route.shortName,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                    )
-                }
-
-                Text(
-                    text = direction,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 2
-                )
-            }
-
-        }
-    }
-}
-
-@Composable
 private fun StopsTab(
     vm: RouteDetailsViewModel,
     onStopClick: (Stop) -> Unit
 ) {
-
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
     ) {
         itemsIndexed(vm.stops) { index, stop ->
+            val isFirst = index == 0
+            val isLast = index == vm.stops.lastIndex
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(80.dp)
-                    .clip(RoundedCornerShape(12.dp))
                     .clickable { onStopClick(stop) }
-                    .padding(horizontal = 8.dp),
+                    .padding(vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
-                        .width(36.dp)
-                        .fillMaxHeight(),
-                    contentAlignment = Alignment.TopCenter
+                        .width(32.dp)
+                        .height(56.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-
-                    if (index != vm.stops.lastIndex) {
+                    if (!isFirst) {
                         Box(
                             modifier = Modifier
-                                .width(4.dp)
-                                .height(80.dp)
-                                .offset(y = 12.dp)
+                                .width(3.dp)
+                                .fillMaxHeight(0.5f)
+                                .align(Alignment.TopCenter)
                                 .background(
-                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
+                                )
+                        )
+                    }
+
+                    if (!isLast) {
+                        Box(
+                            modifier = Modifier
+                                .width(3.dp)
+                                .fillMaxHeight(0.5f)
+                                .align(Alignment.BottomCenter)
+                                .background(
+                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
                                 )
                         )
                     }
 
                     Box(
                         modifier = Modifier
-                            .size(12.dp)
-                            .offset(y = 6.dp)
+                            .size(if (isFirst || isLast) 14.dp else 10.dp)
                             .background(
-                                MaterialTheme.colorScheme.primary,
-                                CircleShape
+                                color = if (isFirst || isLast) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                                shape = CircleShape
                             )
                     )
 
                     vm.vehiclePositions.forEach { position ->
-
                         val stopIndex = position.first
                         val progress = position.second
 
                         if (stopIndex == index) {
-
                             Surface(
                                 modifier = Modifier
-                                    .offset(
-                                        y = 6.dp + (80.dp * progress)
-                                    )
+                                    .offset(y = (56.dp * progress) - 28.dp)
                                     .size(22.dp),
                                 shape = CircleShape,
                                 color = MaterialTheme.colorScheme.primary,
                                 shadowElevation = 4.dp
                             ) {
-
                                 Box(contentAlignment = Alignment.Center) {
-
                                     Icon(
                                         Icons.Default.DirectionsBus,
                                         contentDescription = null,
@@ -563,37 +585,48 @@ private fun StopsTab(
                     }
                 }
 
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(8.dp))
 
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(vertical = 2.dp)
+                Surface(
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.5f)
                 ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                text = stop.name,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
 
-                    Text(
-                        text = stop.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1
-                    )
+                            Spacer(modifier = Modifier.height(2.dp))
 
-                    Spacer( modifier = Modifier.height(2.dp) )
+                            Text(
+                                text = stringResource(R.string.stop_code_format, stop.id.value),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
 
-                    Text(
-                        text = stringResource(R.string.stop_code_format, stop.id.value),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                        Icon(
+                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
-
-                Icon(
-                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.outline,
-                    modifier = Modifier.size(22.dp)
-                )
             }
         }
     }
@@ -604,7 +637,6 @@ private fun bitmapIcon(
     @DrawableRes id: Int,
     sizeDp: Int
 ): BitmapDrawable {
-
     val bmp = BitmapFactory.decodeResource(
         context.resources,
         id
@@ -699,7 +731,6 @@ private fun RouteMapTab(
                 .fillMaxSize()
                 .clip(RoundedCornerShape(20.dp)),
             factory = {
-
                 Configuration.getInstance().userAgentValue =
                     "${context.packageName}/1.0 (ThessTransit)"
 
@@ -715,7 +746,6 @@ private fun RouteMapTab(
                 Configuration.getInstance().tileFileSystemThreads = 4
 
                 MapView(context).apply {
-
                     setTileSource(
                         XYTileSource(
                             "OSMFrance",
@@ -808,45 +838,12 @@ private fun RouteMapTab(
             }
         }
 
-//        AnimatedVisibility(
-//            visible = vm.route.value != null,
-//            modifier = Modifier
-//                .align(Alignment.BottomStart)
-//                .padding(18.dp),
-//            enter = fadeIn() + slideInVertically { it/2 },
-//            exit = fadeOut()
-//        ) {
-//            Card(
-//                shape = RoundedCornerShape(22.dp),
-//                colors = CardDefaults.cardColors(
-//                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)
-//                )
-//            ) {
-//            }
-//        }
-
         LaunchedEffect(vm.stops) {
             val map = mapView.value ?: return@LaunchedEffect
-
-            val pulse = ScaleAnimation(
-                1f,
-                1.15f,
-                1f,
-                1.15f,
-                Animation.RELATIVE_TO_SELF,
-                0.5f,
-                Animation.RELATIVE_TO_SELF,
-                0.5f
-            ).apply {
-                repeatMode = Animation.REVERSE
-                repeatCount = Animation.INFINITE
-                duration = 700
-            }
 
             stopMarkers.forEach {
                 map.overlays.remove(it)
             }
-
             stopMarkers.clear()
 
             vm.stops.forEach { stop ->
@@ -855,15 +852,12 @@ private fun RouteMapTab(
                         stop.latitude,
                         stop.longitude
                     )
-
                     title = stop.name
-
                     icon = bitmapIcon(
                         context,
                         R.drawable.bus_stop,
                         20
                     )
-
                     setAnchor(
                         Marker.ANCHOR_CENTER,
                         Marker.ANCHOR_CENTER
@@ -871,14 +865,6 @@ private fun RouteMapTab(
 
                     setOnMarkerClickListener { _, _ ->
                         selectedStop.value = stop
-
-                        map.controller.animateTo(
-                            GeoPoint(
-                                stop.latitude,
-                                stop.longitude
-                            )
-                        )
-
                         map.controller.animateTo(
                             GeoPoint(
                                 stop.latitude,
@@ -887,7 +873,6 @@ private fun RouteMapTab(
                             17.5,
                             500L
                         )
-
                         true
                     }
                 }
@@ -940,7 +925,6 @@ private fun RouteMapTab(
             map.overlays.add(line)
 
             polylineRef.value = line
-
             map.invalidate()
         }
 
@@ -951,22 +935,18 @@ private fun RouteMapTab(
             val (homeTitle, homeLat, homeLon) = homeData
 
             if (homeTitle != null && homeLat != null && homeLon != null) {
-
                 homeMarker.value?.let {
                     map.overlays.remove(it)
                 }
 
                 homeMarker.value = Marker(map).apply {
-
                     position = GeoPoint(homeLat, homeLon)
                     this.title = "Οικία\n$title"
-
                     icon = bitmapIcon(
                         context,
                         R.drawable.home,
-                         28
+                        28
                     )
-
                     setAnchor(
                         Marker.ANCHOR_CENTER,
                         Marker.ANCHOR_BOTTOM
@@ -986,13 +966,11 @@ private fun RouteMapTab(
                 workMarker.value = Marker(map).apply {
                     position = GeoPoint(workLat, workLon)
                     this.title = "Εργασία\n$workTitle"
-
                     icon = bitmapIcon(
                         context,
                         R.drawable.work,
                         28
                     )
-
                     setAnchor(
                         Marker.ANCHOR_CENTER,
                         Marker.ANCHOR_BOTTOM
@@ -1004,16 +982,14 @@ private fun RouteMapTab(
         }
 
         LaunchedEffect(vm.stops.size) {
-
             val map = mapView.value ?: return@LaunchedEffect
 
             if (vm.stops.isEmpty())
                 return@LaunchedEffect
 
-            val points =
-                vm.stops.map {
-                    GeoPoint(it.latitude, it.longitude)
-                }
+            val points = vm.stops.map {
+                GeoPoint(it.latitude, it.longitude)
+            }
 
             map.zoomToBoundingBox(
                 BoundingBox.fromGeoPoints(points),
@@ -1033,39 +1009,28 @@ private fun RouteMapTab(
                     val map = mapView.value ?: return@collectLatest
 
                     vehicles.forEachIndexed { index, vehicle ->
-
                         val marker = vehicleMarkers[index]
 
                         if (marker == null) {
-
                             val newMarker = Marker(map).apply {
                                 position = GeoPoint(
                                     vehicle.latitude,
                                     vehicle.longitude
                                 )
-
                                 title = "Λεωφορείο"
-
                                 icon = bitmapIcon(
                                     context,
                                     R.drawable.bus,
                                     18
                                 )
-
-
                                 setAnchor(
                                     Marker.ANCHOR_CENTER,
                                     Marker.ANCHOR_CENTER
                                 )
                             }
-
                             vehicleMarkers[index] = newMarker
-
-                            map.overlays.add(
-                                newMarker
-                            )
+                            map.overlays.add(newMarker)
                         } else {
-
                             animateMarker(
                                 marker,
                                 GeoPoint(
@@ -1073,7 +1038,6 @@ private fun RouteMapTab(
                                     vehicle.longitude
                                 )
                             )
-
                         }
                     }
 
@@ -1131,7 +1095,6 @@ private fun RouteMapTab(
                     defaultElevation = 10.dp
                 )
             ) {
-
                 Row(
                     modifier = Modifier.padding(
                         horizontal = 18.dp,
@@ -1151,7 +1114,7 @@ private fun RouteMapTab(
                         )
                     }
 
-                    Spacer( modifier = Modifier.width(14.dp) )
+                    Spacer(modifier = Modifier.width(14.dp))
 
                     Column(
                         modifier = Modifier.weight(1f)
@@ -1163,7 +1126,7 @@ private fun RouteMapTab(
                             maxLines = 2
                         )
 
-                        Spacer( modifier = Modifier.height(4.dp) )
+                        Spacer(modifier = Modifier.height(4.dp))
 
                         Text(
                             text = "Κωδικός ${selectedStop.value!!.id.value}",
@@ -1172,23 +1135,7 @@ private fun RouteMapTab(
                             fontWeight = FontWeight.SemiBold
                         )
 
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primary.copy(0.12f)
-                        ) {
-                            Text(
-                                text = "Live Route",
-                                modifier = Modifier.padding(
-                                    horizontal = 10.dp,
-                                    vertical = 5.dp
-                                ),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-
-                        Spacer( modifier = Modifier.height(6.dp) )
+                        Spacer(modifier = Modifier.height(6.dp))
 
                         Text(
                             text = "Πατήστε για λεπτομέρειες στάσης",
@@ -1200,14 +1147,12 @@ private fun RouteMapTab(
                     FilledTonalButton(
                         onClick = { selectedStop.value?.let(onStopClick) }
                     ) {
-                        Text( "Άνοιγμα" )
+                        Text("Άνοιγμα")
                     }
                 }
-
             }
         }
     }
-
 }
 
 @OptIn(ExperimentalTime::class)
@@ -1224,7 +1169,6 @@ private fun TimetableTab(
         )
     ){
         items(vm.weekDays) { day ->
-
             FilterChip(
                 modifier = Modifier.height(38.dp),
                 shape = RoundedCornerShape(18.dp),
@@ -1266,11 +1210,26 @@ private fun TimetableTab(
 
     val viewingToday = vm.selectedDate == today
 
+    val filteredDepartures = remember(vm.departures.size, vm.selectedShapeId.value) {
+        vm.departures
+            .filter { departure ->
+                val shape = vm.tripShapes[departure.tripId]
+                shape == null || shape == vm.selectedShapeId.value
+            }
+            .distinctBy { it.time }
+            .sortedBy {
+                if (it.time.hour == 0 && it.time.minute <= 30)
+                    24 * 60 + it.time.minute
+                else
+                    it.time.hour * 60 + it.time.minute
+            }
+    }
+
     val nextTripIndex =
         if (!viewingToday) {
             -1
         } else {
-            vm.departures.indexOfFirst { departure ->
+            filteredDepartures.indexOfFirst { departure ->
                 val effectiveMinutes =
                     if (departure.time.hour == 0 && departure.time.minute <= 30)
                         24 * 60 + departure.time.hour * 60 + departure.time.minute
@@ -1287,7 +1246,7 @@ private fun TimetableTab(
             }
         }
 
-    LaunchedEffect(vm.departures.size) {
+    LaunchedEffect(filteredDepartures.size) {
         if (nextTripIndex > 0) {
             listState.scrollToItem(
                 nextTripIndex
@@ -1303,8 +1262,7 @@ private fun TimetableTab(
         ),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ){
-        itemsIndexed(vm.departures) { index, departure ->
-
+        itemsIndexed(filteredDepartures) { index, departure ->
             val departed =
                 if (!viewingToday) {
                     false
@@ -1323,7 +1281,6 @@ private fun TimetableTab(
 
                     tripMinutes < nowMinutes
                 }
-
 
             TimetableDepartureItem(
                 time = departure.time.toString().substring(0,5),
@@ -1361,7 +1318,6 @@ fun TimetableDepartureItem(
             else
                 null
     ) {
-
         Row(
             modifier = Modifier
                 .padding(
@@ -1382,7 +1338,6 @@ fun TimetableDepartureItem(
                 )
 
                 if (isNext) {
-
                     Text(
                         text = "Επόμενο",
                         style = MaterialTheme.typography.labelSmall,
@@ -1392,17 +1347,17 @@ fun TimetableDepartureItem(
                 }
             }
 
-            Spacer( modifier = Modifier.width(14.dp) )
+            Spacer(modifier = Modifier.width(14.dp))
 
             Box(
                 modifier = Modifier
                     .width(3.dp)
                     .height(42.dp)
                     .clip(RoundedCornerShape(50))
-                    .background( MaterialTheme.colorScheme.primary.copy(alpha = 0.45f) )
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
             )
 
-            Spacer( modifier = Modifier.width(14.dp) )
+            Spacer(modifier = Modifier.width(14.dp))
 
             Column(
                 modifier = Modifier.weight(1f)
@@ -1414,7 +1369,7 @@ fun TimetableDepartureItem(
                     maxLines = 1
                 )
 
-                Spacer( modifier = Modifier.height(3.dp) )
+                Spacer(modifier = Modifier.height(3.dp))
 
                 Text(
                     text = stringResource(R.string.arrival_label_prefix),
@@ -1430,27 +1385,17 @@ private fun animateMarker(
     marker: Marker,
     target: GeoPoint
 ) {
-
     val start = marker.position
 
-    ValueAnimator.ofFloat(0f,1f).apply {
-
+    ValueAnimator.ofFloat(0f, 1f).apply {
         duration = 1000
-
         addUpdateListener {
-
             val t = it.animatedFraction
-
             marker.position = GeoPoint(
-                start.latitude +
-                        (target.latitude-start.latitude)*t,
-
-                start.longitude +
-                        (target.longitude-start.longitude)*t
+                start.latitude + (target.latitude - start.latitude) * t,
+                start.longitude + (target.longitude - start.longitude) * t
             )
-
         }
-
         start()
     }
 }

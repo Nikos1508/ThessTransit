@@ -61,14 +61,22 @@ class StopRouteIndex private constructor(context: Context) {
 
         // Βήμα 1: για κάθε γραμμή, διαβάζουμε τις στάσεις της (παράλληλα)
         val routeStops = coroutineScope {
-            oseth.getRoutes().map { route ->
+            val routes = try {
+                oseth.getRoutes()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                complete = false
+                emptyList()
+            }
+            routes.map { route ->
                 async(Dispatchers.IO) {
                     limit.withPermit {
                         route to try {
                             oseth.getStopsFromRoute(route.id)
                         } catch (e: CancellationException) {
                             throw e
-                        } catch (e: Exception) {
+                        } catch (e: Throwable) {
                             complete = false
                             emptyList()
                         }

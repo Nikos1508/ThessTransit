@@ -13,9 +13,7 @@ class FavoritesViewModel(
     application: Application
 ) : AndroidViewModel(application) {
 
-
-    private val prefs =
-        RoutePreferences(application)
+    private val prefs = RoutePreferences(application)
 
     val favorites = prefs.favoriteRoutes.stateIn(
         scope = viewModelScope,
@@ -23,25 +21,32 @@ class FavoritesViewModel(
         initialValue = emptySet()
     )
 
-    val favoriteGroups =
-        prefs.favoriteGroups
-            .stateIn(
-                viewModelScope,
-                SharingStarted.WhileSubscribed(5000),
-                emptySet()
-            )
+    val favoriteGroups = prefs.favoriteGroups.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptySet()
+    )
 
     fun toggleFavorite(routeId: String) {
-
         viewModelScope.launch {
             prefs.toggleFavorite(routeId)
         }
     }
 
-    fun toggleFavoriteGroup(groupId: String) {
+    fun isFavorite(routeId: String, favoriteSet: Set<String>): Boolean {
+        val normalized = normalizeRouteId(routeId)
+        return favoriteSet.any { normalizeRouteId(it) == normalized }
+    }
 
+    fun toggleFavoriteGroup(groupId: String) {
         viewModelScope.launch {
             prefs.toggleFavoriteGroup(groupId)
+        }
+    }
+
+    companion object {
+        fun normalizeRouteId(id: String): String {
+            return id.split("_").firstOrNull()?.ifEmpty { id } ?: id
         }
     }
 }

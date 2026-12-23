@@ -1,5 +1,6 @@
 package com.example.thesstransit.ui.item
 
+import android.util.Log
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.AnimatedVisibility
@@ -158,7 +159,10 @@ fun HomeScreen(
 
     val favoriteRoutes by favoritesViewModel.favorites.collectAsState()
     val favoriteGroups by favoritesViewModel.favoriteGroups.collectAsState()
-    val totalFavorites = favoriteRoutes.size + favoriteGroups.size
+    val totalFavorites = remember(favoriteRoutes, favoriteGroups) {
+        val uniqueFavoriteLines = favoriteRoutes.map { it.split("_").firstOrNull() ?: it }.toSet().size
+        uniqueFavoriteLines + favoriteGroups.size
+    }
 
     val context = LocalContext.current
     LaunchedEffect(Unit) {
@@ -175,6 +179,8 @@ fun HomeScreen(
             withContext(Dispatchers.IO) {
                 homeViewModel.api.sync()
             }
+        } catch (e: Exception) {
+            Log.e("HomeScreen", "Error during Oseth sync", e)
         } finally {
             Guard.busy.store(false)
             homeViewModel.stopLoading()

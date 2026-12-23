@@ -44,34 +44,33 @@ class GroupRouteDetailsViewModel(
             stops.clear()
             trips.clear()
 
-            val date = Clock.System.todayIn(TimeZone.currentSystemDefault())
-            val newStops = mutableListOf<GroupStop>()
-            val newTrips = mutableListOf<GroupTrip>()
+            try {
+                val date = Clock.System.todayIn(TimeZone.currentSystemDefault())
+                val newStops = mutableListOf<GroupStop>()
+                val newTrips = mutableListOf<GroupTrip>()
 
-            group.routes.forEach { route ->
+                group.routes.forEach { route ->
+                    val (routeStops, routeTrips) = repository
+                        .loadRoute(routeId = route.id, date)
 
-//                val headsignInfo = route.tripHeadsigns.getOrNull(direction) ?: return@forEach
-//                val targetRouteId = headsignInfo.routeId
-//                val targetShapeId = headsignInfo.shapeId
+                    newStops += routeStops
+                        .distinctBy { it.id }
+                        .map { GroupStop(it, route.shortName) }
 
-                val (routeStops, routeTrips) = repository
-                    .loadRoute(routeId = route.id, date)
-
-                newStops += routeStops
-                    .distinctBy { it.id }
-                    .map { GroupStop(it, route.shortName) }
-
-                newTrips += routeTrips.map {
-                    GroupTrip(it, route.shortName)
+                    newTrips += routeTrips.map {
+                        GroupTrip(it, route.shortName)
+                    }
                 }
+
+                stops.addAll(newStops)
+                trips.addAll(
+                    newTrips.sortedBy { it.trip.time }
+                )
+            } catch (e: Exception) {
+                // Ignore or log error
+            } finally {
+                isLoaded.value = true
             }
-
-            stops.addAll(newStops)
-            trips.addAll(
-                newTrips.sortedBy { it.trip.time }
-            )
-
-            isLoaded.value = true
         }
     }
 }

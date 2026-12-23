@@ -126,7 +126,7 @@ fun RoutesScreen(
     val shownRoutesData by remember(filteredRoutesData, favorites, selectedTab) {
         derivedStateOf {
             if (selectedTab == 2) {
-                filteredRoutesData.filter { favorites.contains(it.id.value) }
+                filteredRoutesData.filter { favoritesViewModel.isFavorite(it.id.value, favorites) }
             } else {
                 filteredRoutesData
             }

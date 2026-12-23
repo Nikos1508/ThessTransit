@@ -63,7 +63,12 @@ class JourneyRepository(
 
             Log.d(TAG, "Loading routes from Oseth...")
 
-            val routes = oseth.getRoutes()
+            val routes = try {
+                oseth.getRoutes()
+            } catch (e: Throwable) {
+                Log.e(TAG, "Failed loading routes from Oseth", e)
+                emptyList()
+            }
 
             Log.d(TAG, "Oseth returned ${routes.size} routes")
 
@@ -82,7 +87,7 @@ class JourneyRepository(
                         null
                     }
 
-                } catch (e: Exception) {
+                } catch (e: Throwable) {
                     Log.d(TAG, "Failed loading route ${route.shortName}", e)
                     null
                 }
@@ -99,17 +104,31 @@ class JourneyRepository(
             .toLocalDateTime(TimeZone.currentSystemDefault())
             .date
 
-        val servicesToday = oseth.getServicesForDate(today)
+        val servicesToday = try {
+            oseth.getServicesForDate(today)
+        } catch (e: Throwable) {
+            Log.w(TAG, "Failed getting services for date $today", e)
+            emptyList()
+        }
 
         // Έτσι και χαλάσει εδώ έγινε η πατάτα, δεν ξέρω αν πρέπει να φορτώνω ξανά 70ΜΒ δεδομένων
         if (servicesToday.isEmpty()) {
             Log.w(TAG, "No active service for $today in local DB. Forcing resync...")
-            val synced = oseth.sync(ignoreHash = true)
+            val synced = try {
+                oseth.sync(ignoreHash = true)
+            } catch (e: Throwable) {
+                Log.e(TAG, "Forced resync failed", e)
+                false
+            }
             // Τα δεδομένα άλλαξαν, άρα το ευρετήριο στάσεων->γραμμών είναι παλιό
             StopRouteIndex.get(appContext).invalidate()
             Log.d(TAG, "Forced sync finished, success=$synced")
 
-            val servicesAfter = oseth.getServicesForDate(today)
+            val servicesAfter = try {
+                oseth.getServicesForDate(today)
+            } catch (e: Throwable) {
+                emptyList()
+            }
             Log.d(TAG, "Active services for $today after resync: ${servicesAfter.size}")
         } else {
             Log.d(TAG, "LOcal DB already has ${servicesToday.size} active service(s) for $today")

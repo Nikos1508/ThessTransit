@@ -19,7 +19,7 @@ class RoutePreferences(
         private val FAVORITES_KEY =
             stringSetPreferencesKey("favorites_routes")
 
-        private val  FAVORITE_GROUPS_KEY =
+        private val FAVORITE_GROUPS_KEY =
             stringSetPreferencesKey("favorite_groups")
     }
 
@@ -34,12 +34,16 @@ class RoutePreferences(
         }
 
     suspend fun toggleFavorite(routeId: String) {
+        val normalized = routeId.split("_").firstOrNull()?.ifEmpty { routeId } ?: routeId
         context.dataStore.edit { preferences ->
+            val current = preferences[FAVORITES_KEY]?.toMutableSet() ?: mutableSetOf()
 
-            val current = preferences[FAVORITES_KEY]?.toMutableSet()?:mutableSetOf()
+            val matches = current.filter {
+                it == normalized || it.split("_").firstOrNull() == normalized
+            }
 
-            if (current.contains(routeId)) {
-                current.remove(routeId)
+            if (matches.isNotEmpty()) {
+                current.removeAll(matches.toSet())
             } else {
                 current.add(routeId)
             }
@@ -49,10 +53,10 @@ class RoutePreferences(
     }
 
     suspend fun toggleFavoriteGroup(
-      groupId: String
+        groupId: String
     ){
         context.dataStore.edit { preferences ->
-            val current = preferences[FAVORITE_GROUPS_KEY]?.toMutableSet()?:mutableSetOf()
+            val current = preferences[FAVORITE_GROUPS_KEY]?.toMutableSet() ?: mutableSetOf()
 
             if (current.contains(groupId)) {
                 current.remove(groupId)
@@ -66,20 +70,16 @@ class RoutePreferences(
 
     suspend fun addFavourite(routeId: String) {
         context.dataStore.edit { preferences ->
-            val current = preferences[FAVORITES_KEY]?.toMutableSet()?:mutableSetOf()
-
+            val current = preferences[FAVORITES_KEY]?.toMutableSet() ?: mutableSetOf()
             current.add(routeId)
-
             preferences[FAVORITES_KEY] = current
         }
     }
 
     suspend fun removeFavourite(routeId: String) {
         context.dataStore.edit { preferences ->
-            val current = preferences[FAVORITES_KEY]?.toMutableSet()?:mutableSetOf()
-
+            val current = preferences[FAVORITES_KEY]?.toMutableSet() ?: mutableSetOf()
             current.remove(routeId)
-
             preferences[FAVORITES_KEY] = current
         }
     }

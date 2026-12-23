@@ -32,41 +32,44 @@ import com.example.thesstransit.R
 fun ScreenHeader(
     title: String,
     subtitle: String? = null,
-    onProfileClick: () -> Unit,
-    onBackClick: () -> Unit,
+    showLogo: Boolean = false,
+    onProfileClick: (() -> Unit)? = null,
+    onBackClick: (() -> Unit)? = null,
     @SuppressLint("ModifierParameter") modifier: Modifier = Modifier
 ){
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ){
-        IconButton(onClick = onBackClick,){
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = "Back",
-                tint = MaterialTheme.colorScheme.primary
-            )
+        if (onBackClick != null) {
+            IconButton(onClick = onBackClick) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back",
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+            Spacer(modifier = Modifier.width(4.dp))
         }
 
-        Spacer( modifier = Modifier.width(8.dp) )
-
-        Image(
-            painter = painterResource(id = R.drawable.ic_launcher_foreground),
-            contentDescription = "Logo",
-            modifier = Modifier
-                .size(36.dp)
-                .clip(RoundedCornerShape(10.dp))
-        )
-
-        Spacer( modifier = Modifier.width(12.dp) )
+        if (showLogo) {
+            Image(
+                painter = painterResource(id = R.drawable.ic_launcher_foreground),
+                contentDescription = "Logo",
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(10.dp))
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+        }
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
             )
 
             if (subtitle != null) {
@@ -78,12 +81,14 @@ fun ScreenHeader(
             }
         }
 
-        IconButton(onClick = onProfileClick) {
-            Icon(
-                imageVector = Icons.Default.AccountCircle, /* TODO, add avatar button*/
-                contentDescription = "Profile",
-                modifier = Modifier.size(28.dp)
-            )
+        if (onProfileClick != null) {
+            IconButton(onClick = onProfileClick) {
+                Icon(
+                    imageVector = Icons.Default.AccountCircle,
+                    contentDescription = "Profile",
+                    modifier = Modifier.size(28.dp)
+                )
+            }
         }
     }
 }
